@@ -211,13 +211,13 @@ function WeatherBar() {
   }, []);
   const loop = [...weather,...weather,...weather,...weather];
   return (
-    <div className="sticky top-0 z-50 bg-[#1e293b] overflow-hidden shadow-md">
-      <div className="flex items-center h-[52px]">
-        <div className="bg-[#1e293b] z-10 flex items-center px-4 h-full shrink-0 border-r border-gray-600">
-          <span className="font-black text-[#fbbf24] text-[14px] tracking-wide whitespace-nowrap">⛅ 36 STATES + FCT LIVE FORECAST:</span>
+    <div className="sticky top-0 z-50 bg-[#1e293b] overflow-hidden shadow-md w-full">
+      <div className="flex items-center h-[52px] w-full max-w-full">
+        <div className="bg-[#1e293b] z-10 flex items-center px-2 sm:px-4 h-full shrink-0 border-r border-gray-600">
+          <span className="font-black text-[#fbbf24] text-[11px] sm:text-[14px] tracking-wide whitespace-nowrap">⛅ 36 STATES + FCT LIVE FORECAST:</span>
         </div>
-        <div className="flex-1 overflow-hidden">
-          <div className="flex items-center gap-3 w-max" style={{ animation: "smoothMarquee 300s linear infinite" }}>
+        <div className="flex-1 overflow-hidden min-w-0 pr-3">
+          <div className="flex items-center gap-3 w-max" style={{ animation: "smoothMarquee 600s linear infinite" }}>
             {loop.map((w, i) => {
               const isActive = activeState.toLowerCase().includes(w.name.toLowerCase().replace("fct-","")) || w.name.toLowerCase().includes(activeState.toLowerCase().replace("fct-","").replace(" - abuja",""));
               return (<span key={`${w.name}-${i}`} className={`px-4 py-[7px] rounded-full text-[14px] font-extrabold shrink-0 tracking-wide ${isActive? "bg-blue-600 text-white shadow-md" : "bg-[#334155] text-gray-100"}`}>{w.name}: {w.temp}°C {w.todayIcon} Today • Tomorrow {w.tomorrowTemp}°C {w.tomorrowIcon} {isActive? "• You 📍" : ""}</span>);
@@ -516,7 +516,7 @@ export default function Home() {
           </div>
           <Link href="/upload" className="shrink-0 bg-black hover:bg-[#7C3AED] text-white h-[32px] px-4 rounded-full text-[12px] font-black flex items-center justify-center whitespace-nowrap transition">+ Post Property</Link>
         </div>
-        <div className="max-w-[1400px] mx-auto px-4 pb-3 flex items-center gap-2 flex-nowrap overflow-visible">
+        <div className="max-w-[1400px] mx-auto px-4 pb-3 flex items-center gap-2 flex-nowrap overflow-x-auto overflow-y-visible scrollbar-hide">
           <div ref={statesRef} className="relative shrink-0" onMouseEnter={()=>setShowStates(true)} onMouseLeave={()=>{ if(!statesPinned) setShowStates(false); }}>
             <button onClick={()=>{ if(showStates){ setShowStates(false); setStatesPinned(false); } else { setShowStates(true); setStatesPinned(true); } }} className={`h-[32px] px-4 rounded-lg text-[13px] font-medium flex items-center gap-1 whitespace-nowrap transition ${showStates || filter!=="All" ? "bg-blue-600 text-white" : "bg-[#f2f2f2] hover:bg-blue-600 hover:text-white"}`}>
               {filter==="All" ? "States" : filter} <span className="text-[10px]">{showStates ? "▲" : "▼"}</span>
@@ -559,7 +559,9 @@ export default function Home() {
             <option value="100M - 350M">₦100M - 350M</option>
             <option value="Above 350M">Above ₦350M</option>
           </select>
-          <div className="flex-1 min-w-[200px] ml-6 bg-black rounded-full overflow-hidden whitespace-nowrap h-[32px] flex items-center">
+        </div>
+        <div className="max-w-[1400px] mx-auto px-4 pb-3">
+          <div className="w-full bg-black rounded-full overflow-hidden whitespace-nowrap h-[32px] flex items-center">
             <div className="inline-block text-[12px] font-bold tracking-wide" style={{ animation: "earnScroll 60s linear infinite" }}>
               <span className="mx-6 text-white">🔥 EARN BY INVITING AN AGENT TO THE PLATFORM — GET PAID EVERY FRIDAY 💰</span>
               <span className="mx-6 text-yellow-400">✦ Earn 10% On Level 1 • 5% On Level 2 • 3% On Level 3 ✦</span>
@@ -674,7 +676,7 @@ export default function Home() {
                 <div className="w-full max-w-[800px] flex-1 min-w-0">
               <div className="w-full">
                 <div className="bg-white rounded-xl overflow-hidden hover:shadow-[0_2px_12px_rgba(0,0,0,0.12)] transition">
-                  <div className="relative aspect-video bg-black cursor-pointer" onClick={()=>setYoutubeVideo({poster: getImg(videoProp), videoUrl: videoProp?.video_url})}>
+                  <div className="relative aspect-video bg-black cursor-pointer overflow-hidden" onClick={()=>setYoutubeVideo({poster: getImg(videoProp), videoUrl: videoProp?.video_url})}>
                     <img src={getImg(videoProp)} className="w-full h-full object-cover opacity-80" onError={(e:any)=> e.target.src=FALLBACK_IMG} alt="" />
                     <div className="absolute inset-0 flex items-center justify-center"><div className="w-12 h-12 bg-white rounded-full flex items-center justify-center shadow-lg">▶️</div></div>
                     <span className="absolute bottom-2 right-2 bg-black/80 text-white text-[10px] px-1.5 py-0.5 rounded">AD • VIDEO</span>
@@ -720,14 +722,14 @@ export default function Home() {
       {selected && (
         <div className="fixed inset-0 bg-black/85 z-[100] flex items-center justify-center p-2 md:p-4" onClick={()=>setSelected(null)}>
           <div className="bg-white rounded-xl max-w-4xl w-full overflow-hidden max-h-[92vh] flex flex-col" onClick={e=>e.stopPropagation()}>
-            <div className="relative h-[380px] md:h-[480px] bg-black flex items-center justify-center group">
+            <div className="relative h-[380px] md:h-[480px] bg-black flex items-center justify-center group overflow-hidden">
               {isDescSlide(selected, imgIdx) ? (
                 <div className="w-full h-full bg-[#F5F0FF] p-5 md:p-8 overflow-y-auto">
                   <p className="text-[13px] font-black text-purple-700">📝 Description — {selected.title}</p>
                   <p className="text-[14px] leading-relaxed text-gray-800 mt-3 whitespace-pre-wrap">{selected.description}</p>
                 </div>
               ) : (
-                <img src={getAllImgs(selected)[imgIdx] || FALLBACK_IMG} className="w-full h-full object-contain" onError={(e:any)=> e.target.src=FALLBACK_IMG} alt="" />
+                <img src={getAllImgs(selected)[imgIdx] || FALLBACK_IMG} className="w-full h-full object-cover" onError={(e:any)=> e.target.src=FALLBACK_IMG} alt="" />
               )}
               <button onClick={()=>setSelected(null)} className="absolute top-3 right-3 bg-white w-8 h-8 rounded-full text-sm font-bold shadow z-20">✕</button>
               {getTotalSlides(selected)>1? (
@@ -758,7 +760,7 @@ export default function Home() {
         <div className="fixed inset-0 bg-black/90 z-[200] flex items-center justify-center p-4" onClick={()=>setYoutubeVideo(null)}>
           <div className="bg-black rounded-xl max-w-3xl w-full overflow-hidden" onClick={e=>e.stopPropagation()}>
             <div className="flex justify-between items-center p-3 text-white"><p className="text-[12px] font-medium">▶️ Property Video Tour</p><button onClick={()=>setYoutubeVideo(null)} className="w-7 h-7 bg-white text-black rounded-full text-xs font-bold">✕</button></div>
-            <video src={youtubeVideo.videoUrl || "https://www.w3schools.com/html/mov_bbb.mp4"} poster={youtubeVideo.poster} className="w-full aspect-video" controls autoPlay />
+            <video src={youtubeVideo.videoUrl || "https://www.w3schools.com/html/mov_bbb.mp4"} poster={youtubeVideo.poster} className="w-full aspect-video object-cover bg-black" controls autoPlay playsInline />
           </div>
         </div>
       )}
