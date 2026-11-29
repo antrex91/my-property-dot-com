@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "./lib/supabaseClient";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import FeedbackButton from "./components/FeedbackButton";
 import AcquisitionContact from "./components/AcquisitionContact";
 
@@ -257,6 +258,8 @@ async function getStaticBonusMonths(propertyAddress: any) {
   return (count || 0) < 20 ? 2 : 1;
 }
 export default function Home() {
+  const router = useRouter();
+  const [currentUser, setCurrentUser] = useState<any>(null);
   const [properties, setProperties] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
@@ -289,6 +292,20 @@ export default function Home() {
   const [termsChecked, setTermsChecked] = useState(false);
   const bannerEndDate = new Date("2027-01-06");
   const showBanner = new Date() < bannerEndDate;
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setCurrentUser(data.user));
+    const { data: listener } = supabase.auth.onAuthStateChange((_e, session) => setCurrentUser(session?.user || null));
+    return () => listener.subscription.unsubscribe();
+  }, []);
+  const goProtected = (path: string) => {
+    if (!currentUser) {
+      alert('Signup Now to continue 💜 Create your free office first.');
+      router.push(`/signup?next=${encodeURIComponent(path)}`);
+      return;
+    }
+    router.push(path);
+  };
 
   useEffect(()=>{
     if(!showStates) return;
@@ -482,7 +499,6 @@ export default function Home() {
     setShowPicker(null);
     try { await supabase.from("comments").insert({ property_id: pidStr, name:"You", text:textToSave }); } catch(e){ console.log("comment save failed", e); }
   };
-  // FIXED: Cover Picture first - YouTube thumbnail
   const getImg = (p:any) => p?.cover_image || p?.cover_url || p?.image_url || p?.images?.[0] || FALLBACK_IMG;
   const getAllImgs = (p:any) => {
     const cover = p?.cover_image || p?.cover_url || p?.image_url;
@@ -514,15 +530,15 @@ export default function Home() {
             <span className="font-black leading-none text-[13px]">|</span>
             <Link href="/signup" className="hover:underline leading-none">Sign Up</Link>
           </div>
-          <Link href="/upload" className="shrink-0 bg-black hover:bg-[#7C3AED] text-white h-[32px] px-4 rounded-full text-[12px] font-black flex items-center justify-center whitespace-nowrap transition">+ Post Property</Link>
+          <button onClick={() => goProtected('/upload')} className="shrink-0 bg-black hover:bg-[#7C3AED] text-white h-[32px] px-4 rounded-full text-[12px] font-black flex items-center justify-center whitespace-nowrap transition">+ Post Property</button>
         </div>
-        <div className="max-w-[1400px] mx-auto px-4 pb-3 flex items-center gap-2 flex-nowrap overflow-x-auto overflow-y-visible scrollbar-hide">
-          <div ref={statesRef} className="relative shrink-0" onMouseEnter={()=>setShowStates(true)} onMouseLeave={()=>{ if(!statesPinned) setShowStates(false); }}>
+        <div className="max-w-[1400px] mx-auto px-4 pb-3 flex items-center gap-2 flex-nowrap overflow-x-auto overflow-y-visible scrollbar-hide relative">
+          <div ref={statesRef} className="relative shrink-0">
             <button onClick={()=>{ if(showStates){ setShowStates(false); setStatesPinned(false); } else { setShowStates(true); setStatesPinned(true); } }} className={`h-[32px] px-4 rounded-lg text-[13px] font-medium flex items-center gap-1 whitespace-nowrap transition ${showStates || filter!=="All" ? "bg-blue-600 text-white" : "bg-[#f2f2f2] hover:bg-blue-600 hover:text-white"}`}>
               {filter==="All" ? "States" : filter} <span className="text-[10px]">{showStates ? "▲" : "▼"}</span>
             </button>
             {showStates && (
-              <div className="absolute top-[32px] left-0 pt-1 bg-transparent z-[60]">
+              <div className="absolute top-[38px] left-0 pt-1 bg-transparent z-[100]">
                 <div className="bg-white shadow-[0_4px_20px_rgba(0,0,0,0.15)] rounded-xl p-3 w-[92vw] max-w-[420px] max-h-[70vh] overflow-y-auto">
                   <input value={stateSearch} onChange={e=>setStateSearch(e.target.value)} placeholder="Search state... e.g. Lagos" className="w-full bg-[#f2f2f2] rounded-lg px-3 py-2 text-[12px] outline-none mb-2" />
                   <button onClick={()=>{setFilter("All"); setShowStates(false); setStatesPinned(false); setStateSearch("");}} className={`w-full text-left px-3 py-2 rounded-lg text-[12px] font-bold mb-1 ${filter==="All"?"bg-blue-600 text-white":"bg-[#f2f2f2] hover:bg-[#e5e5e5]"}`}>🌍 All States (36 + FCT)</button>
@@ -530,7 +546,7 @@ export default function Home() {
                     {filteredStates.map(st=><button key={st} onClick={()=>{setFilter(st); setShowStates(false); setStatesPinned(false); setStateSearch("");}} className={`text-left px-3 py-2 rounded-lg text-[12px] truncate ${filter===st?"bg-blue-600 text-white":"bg-[#f2f2f2] hover:bg-[#e5e5e5]"}`}>{filter===st ? "✓ " : ""}{st}</button>)}
                   </div>
                   {filteredStates.length===0 && <p className="text-center text-[12px] text-gray-400 py-3">No state found for "{stateSearch}"</p>}
-                  <p className="text-center text-[10px] text-gray-400 mt-2">{statesPinned ? "🔒 Locked — tap States again to close" : "Hover to open • Tap States to lock"}</p>
+                  <p className="text-center text-[10px] text-gray-400 mt-2">Tap a state to filter • Tap States again to close</p>
                 </div>
               </div>
             )}
@@ -562,15 +578,15 @@ export default function Home() {
         </div>
         <div className="max-w-[1400px] mx-auto px-4 pb-3">
           <div className="w-full bg-black rounded-full overflow-hidden whitespace-nowrap h-[32px] flex items-center">
-            <div className="inline-block text-[12px] font-bold tracking-wide" style={{ animation: "earnScroll 60s linear infinite" }}>
-              <span className="mx-6 text-white">🔥 EARN BY INVITING AN AGENT TO THE PLATFORM — GET PAID EVERY FRIDAY 💰</span>
-              <span className="mx-6 text-yellow-400">✦ Earn 10% On Level 1 • 5% On Level 2 • 3% On Level 3 ✦</span>
-              <span className="mx-6 text-white">YOUR LINK = YOUR MONEY — SHARE IT, EARN FOR LIFE 💸</span>
-              <span className="mx-6 text-yellow-400">✦ Terms &amp; Conditions Apply ✦</span>
-              <span className="mx-6 text-white">🔥 EARN BY INVITING AN AGENT TO THE PLATFORM — GET PAID EVERY FRIDAY 💰</span>
-              <span className="mx-6 text-yellow-400">✦ Earn 10% On Level 1 • 5% On Level 2 • 3% On Level 3 ✦</span>
-              <span className="mx-6 text-white">YOUR LINK = YOUR MONEY — SHARE IT, EARN FOR LIFE 💸</span>
-              <span className="mx-6 text-yellow-400">✦ Terms &amp; Conditions Apply ✦</span>
+            <div className="inline-block text-[12px] font-bold tracking-wide" style={{ animation: "earnScroll 30s linear infinite" }}>
+              <span className="mx-6 text-white">🔥 EARN BY INVITING AN AGENT TO THE PLATFORM • GET PAID EVERY FRIDAY 💰</span>
+              <span className="mx-6 text-yellow-400">• 10% Level 1 • 5% Level 2 • 3% Level 3 •</span>
+              <span className="mx-6 text-white">YOUR LINK = YOUR MONEY • SHARE IT, EARN FOR LIFE 💸</span>
+              <span className="mx-6 text-yellow-400">• Terms &amp; Conditions Apply •</span>
+              <span className="mx-6 text-white">🔥 EARN BY INVITING AN AGENT TO THE PLATFORM • GET PAID EVERY FRIDAY 💰</span>
+              <span className="mx-6 text-yellow-400">• 10% Level 1 • 5% Level 2 • 3% Level 3 •</span>
+              <span className="mx-6 text-white">YOUR LINK = YOUR MONEY • SHARE IT, EARN FOR LIFE 💸</span>
+              <span className="mx-6 text-yellow-400">• Terms &amp; Conditions Apply •</span>
             </div>
           </div>
         </div>
