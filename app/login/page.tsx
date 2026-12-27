@@ -1,26 +1,49 @@
 'use client'
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '../lib/supabaseClient'
 
 export default function LoginPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const next = searchParams.get('next') || '/agent-dashboard'
+
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const handleLogin = async () => {
-    if (!email || !password) { alert('Please enter your email and password'); return }
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !password) { alert('Please enter your email and password'); return }
     setLoading(true)
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+      const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password })
       if (error) throw error
+
       const userId = data.user?.id
       if (!userId) throw new Error('No user found')
-      alert('Welcome back! 💜')
-      router.push(`/my-office/${userId}`)
+
+      alert('Welcome back! 💜 Taking you to your Dashboard...')
+      // FIX 1: Login now goes to DASHBOARD, not MyOffice
+      // If person was blocked from Dashboard before, go back to that Dashboard page
+      // Otherwise go to /agent-dashboard
+      router.push(next)
     } catch (err: any) {
+      const msg = (err.message || '').toLowerCase()
+
+      // FIX 2: If person has NO account yet, tell him to Signup
+      // Supabase says "Invalid login credentials" for both wrong password AND no account
+      // So we explain both and send him to Signup
+      if (msg.includes('invalid login credentials') || msg.includes('invalid email') || msg.includes('user not found')) {
+        const goSignup = confirm("You don't have an account yet with this email 💜\n\nPlease Signup first — every signup person gets a Dashboard.\n\nTap OK to go to Signup now.")
+        if (goSignup) {
+          router.push(`/signup?email=${encodeURIComponent(email.trim())}`)
+        }
+        setLoading(false)
+        return
+      }
+
       alert('Login failed: ' + err.message)
     }
     setLoading(false)
@@ -28,7 +51,7 @@ export default function LoginPage() {
 
   const handleForgot = async () => {
     if (!email) { alert('Please enter your email first, then tap Forgot Password'); return }
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: `${window.location.origin}/reset-password`
     })
     if (error) alert('Error: ' + error.message)
@@ -48,7 +71,7 @@ export default function LoginPage() {
         <div className="absolute top-0 left-8 right-8 h-[1px] bg-gradient-to-r from-transparent via-white to-transparent" />
 
         <h1 className="text-[28px] font-black text-center text-purple-950 drop-shadow-sm">Welcome Back 💜</h1>
-        <p className="text-center text-purple-900/70 text-sm mt-1">Login to your office</p>
+        <p className="text-center text-purple-900/70 text-sm mt-1">Login to your Dashboard</p>
 
         <div className="mt-6 space-y-4">
           <div>
@@ -70,7 +93,7 @@ export default function LoginPage() {
         </div>
 
         <button onClick={handleLogin} disabled={loading} className="w-full bg-white/90 backdrop-blur-md text-purple-700 h-[54px] rounded-full font-black mt-4 shadow-[0_10px_30px_rgba(139,92,246,0.3)] border border-white hover:bg-white active:scale-[0.98] transition disabled:opacity-60">
-          {loading ? 'Logging in...' : 'Login to My Office 💜'}
+          {loading ? 'Logging in...' : 'Login to My Dashboard 💜'}
         </button>
 
         <div className="flex items-center gap-3 my-5">
@@ -80,12 +103,12 @@ export default function LoginPage() {
         </div>
 
         <p className="text-center text-sm text-purple-900/80">
-          Don't have an office yet?{' '}
-          <button onClick={() => router.push('/signup')} className="font-black text-purple-800 underline">Create One</button>
+          Don't have an account yet?{' '}
+          <button onClick={() => router.push('/signup')} className="font-black text-purple-800 underline">Signup — Get Your Dashboard</button>
         </p>
 
         <button onClick={() => router.push('/')} className="w-full text-center text-[13px] font-bold text-purple-900/60 mt-4 hover:underline">
-          ← Back to Browse Properties
+          ← Back to Browse Properties — No Login Needed
         </button>
       </div>
     </div>

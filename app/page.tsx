@@ -43,7 +43,7 @@ const ALL_WEATHER = [
 ];
 const EMOJIS = ["👍","❤️","😍","👏","🔥","✅","💯","🏠","🤝","📍","💰","✨","🙏","👌","😊","🎉"];
 const FALLBACK_IMG = "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800";
-
+function cleanBullet(s:any){ return String(s||"").replace(/--/g," • ").replace(/ - /g," • ").replace(/-/g," • "); }
 function getWeatherIcon(code: number){
   if(code===0) return "☀️";
   if([1,2,3].includes(code)) return "⛅";
@@ -262,6 +262,7 @@ export default function Home() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [properties, setProperties] = useState<any[]>([]);
   const [search, setSearch] = useState("");
+  const [dreamText, setDreamText] = useState("");
   const [filter, setFilter] = useState("All");
   const [typeFilter, setTypeFilter] = useState("All");
   const [bedFilter, setBedFilter] = useState("All");
@@ -311,14 +312,15 @@ export default function Home() {
     if(!showStates) return;
     const onClick = (e:any)=>{
       if(statesRef.current && !statesRef.current.contains(e.target)){
-        setShowStates(false);
-        setStatesPinned(false);
+        if(!statesPinned){
+          setShowStates(false);
+        }
       }
     };
     document.addEventListener("mousedown", onClick);
     document.addEventListener("touchstart", onClick);
     return ()=>{ document.removeEventListener("mousedown", onClick); document.removeEventListener("touchstart", onClick); };
-  },[showStates]);
+  },[showStates, statesPinned]);
 
   const filteredStates = NIGERIA_STATES.filter(st => st.toLowerCase().includes(stateSearch.toLowerCase()));
 
@@ -423,7 +425,8 @@ export default function Home() {
   const filtered = properties.filter(p => {
     const txt = `${p.title} ${p.location} ${p.city} ${p.property_type||""} ${p.agent_name||""} ${p.description||""}`.toLowerCase();
     const s = txt.includes(search.toLowerCase());
-    const f = filter==="All" || (p.city||p.location||"").toLowerCase().includes(filter.toLowerCase()) || (filter==="FCT - Abuja" && (p.city||"").toLowerCase().includes("abuja"));
+    const hay = `${p.city||""} ${p.location||""} ${p.state||""} ${p.plan_state||""}`.toLowerCase();
+    const f = filter==="All" || hay.includes(filter.toLowerCase()) || (filter==="FCT - Abuja" && (hay.includes("abuja") || hay.includes("fct")));
     let typeOk = true;
     if(typeFilter!=="All"){ typeOk = getType(p).includes(typeFilter.toLowerCase()); }
     let bedOk = true;
@@ -477,9 +480,9 @@ export default function Home() {
     } catch {}
   };
   const handleShare = async (p:any) => {
-    const text = `${p.title} - ${p.location} - ${formatPrice(p.price)} by ${p.agent_name || 'Agent'}`;
+    const text = `${cleanBullet(p.title)} • ${cleanBullet(p.location)} • ${formatPrice(p.price)} by ${p.agent_name || 'Agent'}`;
     const url = `${SITE_URL}/?property=${p.id}`;
-    if(navigator.share){ try{ await navigator.share({title:p.title,text,url}); }catch{} }
+    if(navigator.share){ try{ await navigator.share({title:cleanBullet(p.title),text,url}); }catch{} }
     else { await navigator.clipboard.writeText(text+" "+url); alert("Link copied ✅"); }
   };
   const postComment = async (propId:any) => {
@@ -532,14 +535,20 @@ export default function Home() {
           </div>
           <button onClick={() => goProtected('/upload')} className="shrink-0 bg-black hover:bg-[#7C3AED] text-white h-[32px] px-4 rounded-full text-[12px] font-black flex items-center justify-center whitespace-nowrap transition">+ Post Property</button>
         </div>
-        <div className="max-w-[1400px] mx-auto px-4 pb-3 flex items-center gap-2 flex-nowrap overflow-x-auto overflow-y-visible scrollbar-hide relative">
-          <div ref={statesRef} className="relative shrink-0">
-            <button onClick={()=>{ if(showStates){ setShowStates(false); setStatesPinned(false); } else { setShowStates(true); setStatesPinned(true); } }} className={`h-[32px] px-4 rounded-lg text-[13px] font-medium flex items-center gap-1 whitespace-nowrap transition ${showStates || filter!=="All" ? "bg-blue-600 text-white" : "bg-[#f2f2f2] hover:bg-blue-600 hover:text-white"}`}>
+        <div className="max-w-[1400px] mx-auto px-4 pb-3 flex items-center gap-2 flex-wrap relative overflow-visible">
+          <div ref={statesRef} className="relative shrink-0"
+            onMouseEnter={()=> setShowStates(true)}
+            onMouseLeave={()=>{ if(!statesPinned) setShowStates(false); }}
+          >
+            <button onClick={()=>{ if(showStates && statesPinned){ setShowStates(false); setStatesPinned(false); } else { setShowStates(true); setStatesPinned(true); } }} className={`h-[32px] px-4 rounded-lg text-[13px] font-medium flex items-center gap-1 whitespace-nowrap transition ${showStates || filter!=="All" ? "bg-blue-600 text-white" : "bg-[#f2f2f2] hover:bg-blue-600 hover:text-white"}`}>
               {filter==="All" ? "States" : filter} <span className="text-[10px]">{showStates ? "▲" : "▼"}</span>
             </button>
             {showStates && (
-              <div className="absolute top-[38px] left-0 pt-1 bg-transparent z-[100]">
-                <div className="bg-white shadow-[0_4px_20px_rgba(0,0,0,0.15)] rounded-xl p-3 w-[92vw] max-w-[420px] max-h-[70vh] overflow-y-auto">
+              <div className="fixed left-4 top-[195px] z-[9999]"
+                onMouseEnter={()=> setShowStates(true)}
+                onMouseLeave={()=>{ if(!statesPinned) setShowStates(false); }}
+              >
+                <div className="bg-white shadow-[0_4px_30px_rgba(0,0,0,0.25)] rounded-xl p-3 w-[92vw] max-w-[420px] max-h-[70vh] overflow-y-auto border">
                   <input value={stateSearch} onChange={e=>setStateSearch(e.target.value)} placeholder="Search state... e.g. Lagos" className="w-full bg-[#f2f2f2] rounded-lg px-3 py-2 text-[12px] outline-none mb-2" />
                   <button onClick={()=>{setFilter("All"); setShowStates(false); setStatesPinned(false); setStateSearch("");}} className={`w-full text-left px-3 py-2 rounded-lg text-[12px] font-bold mb-1 ${filter==="All"?"bg-blue-600 text-white":"bg-[#f2f2f2] hover:bg-[#e5e5e5]"}`}>🌍 All States (36 + FCT)</button>
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-1">
@@ -581,11 +590,11 @@ export default function Home() {
             <div className="inline-block text-[12px] font-bold tracking-wide" style={{ animation: "earnScroll 30s linear infinite" }}>
               <span className="mx-6 text-white">🔥 EARN BY INVITING AN AGENT TO THE PLATFORM • GET PAID EVERY FRIDAY 💰</span>
               <span className="mx-6 text-yellow-400">• 10% Level 1 • 5% Level 2 • 3% Level 3 •</span>
-              <span className="mx-6 text-white">YOUR LINK = YOUR MONEY • SHARE IT, EARN FOR LIFE 💸</span>
+              <span className="mx-6 text-white">YOUR LINK • YOUR MONEY • SHARE IT, EARN FOR LIFE 💸</span>
               <span className="mx-6 text-yellow-400">• Terms &amp; Conditions Apply •</span>
               <span className="mx-6 text-white">🔥 EARN BY INVITING AN AGENT TO THE PLATFORM • GET PAID EVERY FRIDAY 💰</span>
               <span className="mx-6 text-yellow-400">• 10% Level 1 • 5% Level 2 • 3% Level 3 •</span>
-              <span className="mx-6 text-white">YOUR LINK = YOUR MONEY • SHARE IT, EARN FOR LIFE 💸</span>
+              <span className="mx-6 text-white">YOUR LINK • YOUR MONEY • SHARE IT, EARN FOR LIFE 💸</span>
               <span className="mx-6 text-yellow-400">• Terms &amp; Conditions Apply •</span>
             </div>
           </div>
@@ -598,11 +607,25 @@ export default function Home() {
       <div className="max-w-[1400px] mx-auto px-3 pt-3">
         {showBanner && (
           <div className="bg-gradient-to-r from-[#F5F0FF] via-[#D8B4FE] to-[#A78BFA] text-purple-950 border border-purple-200 p-4 rounded-xl text-center font-bold shadow-[0_10px_30px_rgba(139,92,246,0.25)]">
-            🎉 LOYALTY REWARD: POST 10 IN 7 DAYS, GET 2 FREE - Ends 6th Jan 2027
-            <p className="text-sm font-normal mt-1">Pay for 10 listings WITHIN 7 DAYS, get FREE 1: 5 Static Sliding Pictures for 2 Weeks + FREE 2: 60 Sec Video for 1 Month. If you exceed 7 days, it will NOT count. 5 Day Free Package still active.</p>
+            🎉 FREE LAUNCH OFFER: Enjoy FREE uploads for 90 days!
+            <p className="text-sm font-normal mt-1">Upload your first 3 properties FREE. Paid packages coming soon, upload now before the free offer ends.</p>
           </div>
         )}
       </div>
+      {/*<div className="max-w-[1400px] mx-auto px-3 pt-3">
+  <div className="bg-gradient-to-r from-white via-[#F5F0FF] to-[#EDE9FE] border border-purple-200 rounded-2xl px-4 py-4 sm:px-6 shadow-[0_8px_30px_rgba(124,58,237,0.12)] flex flex-col lg:flex-row lg:items-center gap-4">
+    <div className="shrink-0 lg:max-w-[360px]">
+      <span className="inline-block bg-[#7C3AED] text-white text-[10px] font-black px-3 py-1 rounded-full tracking-wide">✨ AI DREAM HOUSE TOUR</span>
+      <h2 className="font-black text-[20px] sm:text-[24px] leading-tight text-[#2e1065] mt-2">Describe your dream house, watch it come to life 🏡</h2>
+      <p className="text-[12px] text-gray-600 mt-1 leading-relaxed">Our AI will develop it and take you on a tour, room by room.</p>
+      <p className="italic text-[11px] font-bold text-purple-700 mt-1">"Dare to believe in your dream house, soon it will be real in your hands."</p>
+    </div>
+    <div className="flex-1 bg-white border border-purple-100 rounded-full p-1.5 flex flex-col sm:flex-row gap-2 shadow-sm">
+      <input value={dreamText} onChange={e=>setDreamText(e.target.value)} onKeyDown={e=>{ if(e.key==="Enter") router.push(`/dream-house?dream=${encodeURIComponent(dreamText.trim())}`); }} placeholder="A white duplex in Abuja with balcony, pool and green compound..." className="flex-1 text-[13px] px-4 py-2.5 outline-none rounded-full min-w-0" />
+      <button onClick={()=>router.push(`/dream-house?dream=${encodeURIComponent(dreamText.trim())}`)} className="bg-[#7C3AED] hover:bg-black text-white font-black text-[13px] px-6 py-2.5 rounded-full whitespace-nowrap transition active:scale-[0.97]">✨ Build My Dream House →</button>
+    </div>
+  </div>
+</div>*/}
       <div className="max-w-[1400px] mx-auto p-3 space-y-6">
         {chunks.map((chunk:any, gi:number)=>{
           const videoProp = chunk.video;
@@ -641,12 +664,12 @@ export default function Home() {
                         <button onClick={(e)=>{e.stopPropagation(); setCardSlide(s=>({...s,[p.id]: cIdx===totalSlides-1?0:cIdx+1}))}} className="absolute right-1 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-blue-600 hover:text-white w-7 h-7 rounded-full flex items-center justify-center shadow font-bold text-[14px] opacity-0 group-hover:opacity-100 md:opacity-100 transition">›</button>
                       </>
                     )}
-                    <span className="absolute bottom-2 right-2 bg-black/80 text-white text-[10px] px-1.5 py-0.5 rounded cursor-pointer" onClick={()=>{setSelected(p); setImgIdx(cIdx);}}>{totalSlides>1? `${cIdx+1}/${totalSlides} ${showDescSlide ? "📝 Desc" : "📸"}` : "1 / 1"}</span>
+                    <span className="absolute bottom-2 right-2 bg-black/80 text-white text-[10px] px-1.5 py-0.5 rounded cursor-pointer" onClick={()=>{setSelected(p); setImgIdx(cIdx);}}>{totalSlides>1? `${cIdx+1} • ${totalSlides} ${showDescSlide ? "📝 Desc" : "📸"}` : "1 • 1"}</span>
                     <button onClick={(e)=>{e.stopPropagation(); setFollowed(pr=>({...pr,[p.id]:!pr[p.id]}))}} className={`absolute top-2 right-2 px-2.5 py-1 rounded-full text-[9px] font-bold shadow transition ${followed[p.id]?"bg-white text-black":"bg-[#f2f2f2] hover:bg-blue-600 hover:text-white text-black"}`}>{followed[p.id]?"Following ✓":"+ Follow"}</button>
                   </div>
                   <div className="p-3 flex-1 flex flex-col">
-                    <h3 className="font-bold text-[15px] sm:text-[13px] leading-[1.3] line-clamp-2 cursor-pointer" onClick={()=>{setSelected(p); setImgIdx(cIdx);}}>{p.title} - {p.location}</h3>
-                    <p className="text-[11px] text-gray-500 mt-1">📍 {p.location} • {formatPrice(p.price)} • {getBeds(p) ? `${getBeds(p)} Bed` : ""} • {getType(p)}</p>
+                    <h3 className="font-bold text-[15px] sm:text-[13px] leading-[1.3] line-clamp-2 cursor-pointer" onClick={()=>{setSelected(p); setImgIdx(cIdx);}}>{cleanBullet(p.title)} • {cleanBullet(p.location)}</h3>
+                    <p className="text-[11px] text-gray-500 mt-1">📍 {cleanBullet(p.location)} • {formatPrice(p.price)} • {getBeds(p) ? `${getBeds(p)} Bed` : ""} • {getType(p)}</p>
                     <div className="flex items-center gap-2 mt-3 pt-3 border-t border-gray-100">
                       <div className="w-8 h-8 rounded-full bg-[#0A1931] text-white flex items-center justify-center text-[12px] font-black">{agentName ? agentName[0].toUpperCase() : "A"}</div>
                       <div className="flex-1">
@@ -700,13 +723,17 @@ export default function Home() {
                   </div>
                   <div className="p-3">
                     <div className="flex items-center gap-2 mb-2"><div className="w-7 h-7 rounded-full bg-[#0A1931] text-white flex items-center justify-center text-[11px] font-black">{videoProp?.agent_name?.[0] || "A"}</div><span className="text-[12px] font-black">{videoProp?.agent_name || "Agent"}</span></div>
-                    <h3 className="font-medium text-[13px]">Sponsored Tour - {videoProp?.location}</h3>
+                    <h3 className="font-medium text-[13px]">Sponsored Tour • {cleanBullet(videoProp?.location)}</h3>
                     {videoProp?.description && <p className="text-[11px] text-gray-600 mt-1 line-clamp-2">{videoProp.description}</p>}
                     <div className="flex gap-1.5 mt-2 flex-wrap">
                       <button onClick={()=>handleVideoLike(videoKey)} className={`px-3 h-[30px] rounded-full text-[11px] font-medium transition flex items-center gap-1 ${videoLikedMap[videoKey]?"bg-blue-600 text-white":"bg-[#f2f2f2] hover:bg-[#e5e5e5]"}`}>👍 {videoLikesMap[videoKey] ?? 0}</button>
                       <button onClick={()=>setShowVideoComments(!showVideoComments)} className="bg-[#f2f2f2] hover:bg-[#e5e5e5] px-3 h-[30px] rounded-full text-[11px] font-medium">💬 {videoComments.length}</button>
                       <button onClick={()=>handleShare(videoProp)} className="bg-[#f2f2f2] hover:bg-[#e5e5e5] px-3 h-[30px] rounded-full text-[11px] font-medium">↗️ Share</button>
                       {videoProp?.user_id && <Link href={`/my-office/${videoProp.user_id}`} className="bg-black text-white h-[30px] px-4 rounded-full text-[11px] font-black flex items-center justify-center hover:bg-[#D4AF37] hover:text-black transition">My Office</Link>}
+                    </div>
+                    <div className="flex gap-2 mt-2">
+                      <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(videoProp?.location || "")}`} target="_blank" className="flex-1 bg-[#f2f2f2] hover:bg-blue-600 hover:text-white h-[32px] rounded-full text-[11px] font-bold flex items-center justify-center transition">Route</a>
+                      {(videoProp?.whatsapp_number || videoProp?.whatsapp) ? (<a href={`https://wa.me/${String(videoProp?.whatsapp_number || videoProp?.whatsapp).replace(/[^0-9]/g,'')}`} target="_blank" className="flex-1 bg-green-500 hover:bg-green-600 text-white h-[32px] rounded-full text-[11px] font-bold flex items-center justify-center transition">WhatsApp</a>) : videoProp?.user_id ? (<Link href={`/my-office/${videoProp.user_id}`} className="flex-1 bg-[#f2f2f2] hover:bg-black hover:text-white h-[32px] rounded-full text-[11px] font-bold flex items-center justify-center transition">Office</Link>) : (<a href={`https://wa.me/234`} target="_blank" className="flex-1 bg-[#f2f2f2] hover:bg-green-600 hover:text-white h-[32px] rounded-full text-[11px] font-bold flex items-center justify-center transition">WhatsApp</a>)}
                     </div>
                     {showVideoComments && (
                       <div className="mt-3 bg-[#f8f8f8] rounded-xl p-2.5">
@@ -741,7 +768,7 @@ export default function Home() {
             <div className="relative h-[380px] md:h-[480px] bg-black flex items-center justify-center group overflow-hidden">
               {isDescSlide(selected, imgIdx) ? (
                 <div className="w-full h-full bg-[#F5F0FF] p-5 md:p-8 overflow-y-auto">
-                  <p className="text-[13px] font-black text-purple-700">📝 Description — {selected.title}</p>
+                  <p className="text-[13px] font-black text-purple-700">📝 Description • {cleanBullet(selected.title)}</p>
                   <p className="text-[14px] leading-relaxed text-gray-800 mt-3 whitespace-pre-wrap">{selected.description}</p>
                 </div>
               ) : (
@@ -752,13 +779,13 @@ export default function Home() {
                 <>
                   <button onClick={()=>setImgIdx(prev=> prev===0? getTotalSlides(selected)-1 : prev-1)} className="absolute left-2 md:left-4 top-1/2 -translate-y-1/2 bg-white/95 hover:bg-blue-600 hover:text-white w-11 h-11 md:w-12 md:h-12 rounded-full flex items-center justify-center shadow-2xl text-[26px] font-black z-20 transition">‹</button>
                   <button onClick={()=>setImgIdx(prev=> prev===getTotalSlides(selected)-1?0:prev+1)} className="absolute right-2 md:right-4 top-1/2 -translate-y-1/2 bg-white/95 hover:bg-blue-600 hover:text-white w-11 h-11 md:w-12 md:h-12 rounded-full flex items-center justify-center shadow-2xl text-[26px] font-black z-20 transition">›</button>
-                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/80 text-white px-4 py-1.5 rounded-full text-[12px] font-bold z-20">{imgIdx+1} / {getTotalSlides(selected)} {isDescSlide(selected, imgIdx) ? "📝 Description" : "📸 Slide"}</div>
+                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/80 text-white px-4 py-1.5 rounded-full text-[12px] font-bold z-20">{imgIdx+1} • {getTotalSlides(selected)} {isDescSlide(selected, imgIdx) ? "📝 Description" : "📸 Slide"}</div>
                 </>
               ) : null}
             </div>
             <div className="p-4 overflow-y-auto">
-              <h2 className="font-bold text-[15px]">{selected.title}</h2>
-              <p className="text-[12px] text-gray-500">📍 {selected.location} • by {selected.agent_name || "Agent"}</p>
+              <h2 className="font-bold text-[15px]">{cleanBullet(selected.title)}</h2>
+              <p className="text-[12px] text-gray-500">📍 {cleanBullet(selected.location)} • by {selected.agent_name || "Agent"}</p>
               <p className="font-black text-green-600 mt-2 text-[18px]">{formatPrice(selected.price)}</p>
               {selected.description && (
                 <div className="mt-3 bg-[#F5F0FF] rounded-xl p-3">

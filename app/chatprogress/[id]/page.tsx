@@ -70,14 +70,22 @@ export default function ChatProgressPage() {
       setStats({ properties: props.length, comments: allComments.length, likes: totalLikes })
       const mappedReviews = allComments.slice(0, 10)
       setReviews(mappedReviews)
+
+      // FIX: Detect new agent first, before scoring
+      const isNew = props.length === 0 && allComments.length === 0
+
       let score = 0
       const propScore = Math.min(props.length * 2, 20)
       const reviewScore = Math.min(allComments.length * 3, 30)
       const likeScore = Math.min(totalLikes * 2, 20)
+      // FIX: Renamed from fake "No scam report" to honest "Active Account"
       const trustScore = 30
       score = propScore + reviewScore + likeScore + trustScore
       if (score > 100) score = 100
-      if (props.length === 0 && allComments.length === 0) score = 45
+      // FIX: New agent no longer gets 45 = RED "Do Not Trust"
+      // New agent gets 50 = YELLOW "New Agent - Be Careful"
+      if (isNew) score = 50
+
       const avgStars = mappedReviews.length > 0 ? (mappedReviews.reduce((s: number, r: any) => s + r.stars, 0) / mappedReviews.length).toFixed(1) : 'New'
       setAgent({
         name: agentName,
@@ -90,6 +98,7 @@ export default function ChatProgressPage() {
         reviewScore,
         likeScore,
         trustScore,
+        isNew,
       })
       setLoading(false)
     }
@@ -120,7 +129,14 @@ export default function ChatProgressPage() {
   let label = "Safe To Talk"
   let boxColor = "bg-green-100 text-green-800"
   let message = "AI says: This agent has good history. Still visit the property and check documents before you pay."
-  if (score < 50) {
+
+  // FIX: New agent is checked FIRST, so it never falls into RED
+  if (agent.isNew) {
+    color = "bg-yellow-500"
+    label = "New Agent - Be Careful"
+    boxColor = "bg-yellow-100 text-yellow-800"
+    message = "AI says: This agent is NEW. No history yet. This does NOT mean scam. Be careful, visit property, check documents and ask for ID before you pay."
+  } else if (score < 50) {
     color = "bg-red-500"
     label = "Do Not Trust - Don't Pay"
     boxColor = "bg-red-100 text-red-800"
@@ -152,7 +168,7 @@ export default function ChatProgressPage() {
         </div>
         <div className="bg-white rounded-[24px] text-black p-6 mt-6">
           <p className="text-[11px] tracking-[0.3em] uppercase text-black/40">AI Chat Progress Check - Live From Supabase</p>
-          <h2 className="text-3xl font-black mt-2">{score}% - {label}</h2>
+          <h2 className="text-3xl font-black mt-2">{agent.isNew ? 'NEW' : `${score}%`} - {label}</h2>
           <div className="h-3 bg-black/10 rounded-full mt-4 overflow-hidden">
             <div className={`h-full ${color}`} style={{ width: `${score}%` }} />
           </div>
@@ -160,7 +176,8 @@ export default function ChatProgressPage() {
             <div className="flex justify-between"><span>Reviews from people</span><b>{stats.comments} - {agent.reviewScore} / 30</b></div>
             <div className="flex justify-between"><span>Properties posted</span><b>{stats.properties} - {agent.propScore} / 20</b></div>
             <div className="flex justify-between"><span>Likes from buyers</span><b>{stats.likes} - {agent.likeScore} / 20</b></div>
-            <div className="flex justify-between"><span>No scam report</span><b>{agent.trustScore} / 30</b></div>
+            {/* FIX: Honest label, no longer claims "No scam report" */}
+            <div className="flex justify-between"><span>Active account on mypropertydot</span><b>{agent.trustScore} / 30</b></div>
           </div>
           <p className={`${boxColor} p-3 rounded-xl mt-5 text-sm`}>{message}</p>
         </div>

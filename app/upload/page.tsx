@@ -4,7 +4,7 @@ import Link from "next/link";
 import { supabase } from "../lib/supabaseClient";
 
 const PACKAGES = [
-  { name: "5 Day Free", price: 0, type: "static", duration: "5 Days", desc: "Static + Sliding • 5 Days", maxImages: 5, maxVideoSec: 0 },
+  { name: "90 Days Free", price: 0, type: "static", duration: "90 Days Per Upload • 3 Uploads", desc: "Static + Sliding • 90 Days\nFirst 3 Uploads FREE", maxImages: 5, maxVideoSec: 0 },
   { name: "Static", price: 6500, type: "static", duration: "1 Month / First 20 Users 2 Months", desc: "5 Sliding Pictures • 1 Month\nFirst 20 Users • 2 Months", maxImages: 5, maxVideoSec: 0 },
   { name: "Premium Video", price: 12500, type: "video", duration: "2 Months", desc: "60 Sec Video • 2 Months", maxImages: 0, maxVideoSec: 60 },
   { name: "COMBO", price: 16000, type: "combo", duration: "2 Months 2 Weeks", desc: "1 Min 20 Sec Video • 2 Months 2 Weeks", maxImages: 5, maxVideoSec: 80 },
@@ -27,7 +27,7 @@ const loadPaystack = () => {
 };
 
 export default function UploadPage() {
-  const [selected, setSelected] = useState(PACKAGES[1]);
+  const [selected, setSelected] = useState(PACKAGES[0]);
   const [paying, setPaying] = useState(false);
   const [agentName, setAgentName] = useState("");
   const [agentPhone, setAgentPhone] = useState("");
@@ -35,7 +35,7 @@ export default function UploadPage() {
   const [paid, setPaid] = useState(false);
   const [paidPackage, setPaidPackage] = useState<any>(null);
   const [hasUsedFree, setHasUsedFree] = useState(false);
-  const [freeExpiry, setFreeExpiry] = useState("");
+  const [freeUsedCount, setFreeUsedCount] = useState(0);
   const [title, setTitle] = useState("");
   const [propPrice, setPropPrice] = useState("");
   const [location, setLocation] = useState("");
@@ -44,37 +44,43 @@ export default function UploadPage() {
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoError, setVideoError] = useState("");
   const [uploading, setUploading] = useState(false);
-  // NEW: Cover Picture = YouTube Thumbnail for this property
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState("");
-  // NEW: Why deal with me - goes to My Office wall
   const [whyDeal, setWhyDeal] = useState("");
   const [showWhyHelp, setShowWhyHelp] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
-  const visiblePackages = hasUsedFree ? PACKAGES.filter(p => p.name !== "5 Day Free") : PACKAGES;
+  const visiblePackages = hasUsedFree ? PACKAGES.filter(p => p.name !== "90 Days Free") : PACKAGES;
+
+  const checkFreeStatus = async (user: any) => {
+    if (!user) return { canUse: false, used: 0 };
+    const { count } = await supabase.from("properties").select("*", { count: "exact", head: true }).eq("user_id", user.id).eq("plan_name", "90 Days Free");
+    const used = count || 0;
+    setFreeUsedCount(used);
+    const canUse = used < 3;
+    setHasUsedFree(!canUse);
+    if (!canUse) setSelected(PACKAGES[1]);
+    return { canUse, used };
+  };
 
   useEffect(() => {
     setAgentName(localStorage.getItem("agent_name") || "");
-    setAgentEmail(localStorage.getItem("agent_email") || "");
-    const freeUsed = localStorage.getItem("free_used");
-    const freeExpiryStored = localStorage.getItem("free_expiry");
-    if (freeUsed === "true") {
-      setHasUsedFree(true);
-      if (freeExpiryStored) setFreeExpiry(freeExpiryStored);
-      setSelected(PACKAGES[1]);
-    }
     const saved = localStorage.getItem("paid_package");
     if (saved) {
       const p = JSON.parse(saved);
-      setPaid(true);
-      setPaidPackage(p);
-      setSelected(p);
+      if (p.name !== "5 Day Free") {
+        setPaid(true);
+        setPaidPackage(p);
+        setSelected(p);
+      } else {
+        localStorage.removeItem("paid_package");
+      }
     }
-    supabase.auth.getUser().then(({ data }) => {
+    supabase.auth.getUser().then(async ({ data }) => {
       if (data?.user) {
         setAgentEmail(data.user.email || "");
+        await checkFreeStatus(data.user);
         supabase.from("agent_profiles").select("name,phone,why_deal").eq("id", data.user.id).single().then(({ data: prof }: any) => {
           if (prof?.name) setAgentName(prof.name);
           if (prof?.phone) setAgentPhone(prof.phone);
@@ -85,15 +91,6 @@ export default function UploadPage() {
   }, []);
 
   const unlockUpload = (pkg: any) => {
-    if (pkg.name === "5 Day Free") {
-      const expiry = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
-      const expiryStr = expiry.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
-      localStorage.setItem("free_used", "true");
-      localStorage.setItem("free_used_date", new Date().toISOString());
-      localStorage.setItem("free_expiry", expiryStr);
-      setHasUsedFree(true);
-      setFreeExpiry(expiryStr);
-    }
     setPaid(true);
     setPaidPackage(pkg);
     localStorage.setItem("paid_package", JSON.stringify(pkg));
@@ -103,14 +100,17 @@ export default function UploadPage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { alert("Please Sign Up / Login as Agent first"); window.location.href = "/signup"; return; }
     const buyerId = user.id;
+    const lockedEmail = user.email || "";
+    setAgentEmail(lockedEmail);
     if (!agentPhone.trim()) { alert("Enter phone"); return; }
-    if (!agentEmail.trim()) { alert("Enter email for receipt"); return; }
-    if (selected.name === "5 Day Free" && hasUsedFree) {
-      alert("❌ You have already used your FREE package once. It is once only. Please choose a paid package.");
-      return;
-    }
-    if (selected.price === 0) {
-      alert(`✅ 5 Day Free Confirmed! Valid for 5 days only. You can now upload STATIC pictures only. This FREE is once only.`);
+    if (!lockedEmail.trim()) { alert("Your login email is missing. Please login again."); return; }
+    if (selected.name === "90 Days Free") {
+      const status = await checkFreeStatus(user);
+      if (status.used >= 3) {
+        alert("❌ You have finished your 3 FREE uploads. Paid packages are below, please choose one.");
+        return;
+      }
+      alert(`✅ 90 Days Free Confirmed! This is upload ${status.used + 1} of 3 FREE. This property will stay on the site for 90 days from today.`);
       unlockUpload(selected);
       return;
     }
@@ -122,7 +122,7 @@ export default function UploadPage() {
     const reference = "MP" + Date.now() + Math.floor(Math.random() * 1000);
     const handler = (window as any).PaystackPop.setup({
       key: publicKey,
-      email: agentEmail.trim(),
+      email: lockedEmail.trim(),
       amount: selected.price * 100,
       currency: "NGN",
       ref: reference,
@@ -136,7 +136,7 @@ export default function UploadPage() {
           });
           const verifyData = await verifyRes.json();
           if (!verifyData.ok) { alert("Verification failed: " + (verifyData.error || "Try again")); setPaying(false); return; }
-          alert(`✅ Payment Verified! ${selected.name} - ₦${selected.price.toLocaleString()}. You can now upload.`);
+          alert(`✅ Payment Verified! ${selected.name} - ₦${selected.price.toLocaleString()}. Receipt sent by Paystack to ${lockedEmail}. You can now upload.`);
           unlockUpload(selected);
           setPaying(false);
         } catch (e: any) { alert("Verification error: " + e.message); setPaying(false); }
@@ -193,17 +193,26 @@ export default function UploadPage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { alert("Please Login first"); window.location.href = "/login"; return; }
 
+    if (paidPackage?.name === "90 Days Free") {
+      const status = await checkFreeStatus(user);
+      if (!status.canUse) {
+        alert("❌ You have finished your 3 FREE uploads. Choose a paid package.");
+        localStorage.removeItem("paid_package");
+        setPaid(false);
+        setPaidPackage(null);
+        return;
+      }
+    }
+
     setUploading(true);
     try {
       const stamp = Date.now();
-      // 1. Upload COVER first - this is the thumbnail
       const coverPath = `${user.id}/${stamp}-cover.${coverFile.name.split(".").pop()}`;
       const { error: coverErr } = await supabase.storage.from("property-images").upload(coverPath, coverFile, { upsert: true });
       if (coverErr) throw new Error("Cover Picture upload failed: " + coverErr.message);
       const { data: coverUrlData } = supabase.storage.from("property-images").getPublicUrl(coverPath);
       const coverUrl = coverUrlData.publicUrl;
 
-      // 2. Upload sliding images
       const imageUrls: string[] = [];
       for (let i = 0; i < images.length; i++) {
         const file = images[i];
@@ -213,7 +222,6 @@ export default function UploadPage() {
         const { data: urlData } = supabase.storage.from("property-images").getPublicUrl(path);
         imageUrls.push(urlData.publicUrl);
       }
-      // 3. Upload video if any
       let videoUrl = "";
       if (videoFile) {
         const vPath = `${user.id}/${stamp}-video.${videoFile.name.split(".").pop()}`;
@@ -222,14 +230,12 @@ export default function UploadPage() {
         const { data: vUrl } = supabase.storage.from("property-videos").getPublicUrl(vPath);
         videoUrl = vUrl.publicUrl;
       }
-      // 4. Expiry
       let days = 30;
-      if (paidPackage?.name === "5 Day Free") days = 5;
+      if (paidPackage?.name === "90 Days Free") days = 90;
       if (paidPackage?.name === "Premium Video") days = 60;
       if (paidPackage?.name === "COMBO") days = 74;
       const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 
-      // 5. Insert property - cover_url is thumbnail for Homepage feed
       const { error: insertErr } = await supabase.from("properties").insert([{
         title: title.trim(),
         price: Number(propPrice.replace(/[^0-9]/g, "")) || 0,
@@ -252,7 +258,6 @@ export default function UploadPage() {
       }]);
       if (insertErr) throw insertErr;
 
-      // 6. Save Why Deal to My Office wall
       if (whyDeal.trim()) {
         await supabase.from("agent_profiles").update({ why_deal: whyDeal.trim() }).eq("id", user.id);
       }
@@ -270,17 +275,17 @@ export default function UploadPage() {
     <main className="min-h-screen bg-[#f3e8ff] p-3 sm:p-4 flex justify-center">
       <div className="bg-white/80 backdrop-blur-md rounded-2xl max-w-[560px] w-full p-4 sm:p-5 h-fit mt-4 sm:mt-6 shadow border border-purple-200">
         <div className="mb-4 rounded-2xl border border-[#d8b4fe] bg-[#e9d5ff]/90 backdrop-blur-md p-4 text-center shadow-sm">
-          <p className="font-black text-[#4c1d95] text-[13px] sm:text-[15px] leading-snug">LOYALTY REWARD: POST 10 IN 7 DAYS, GET 2 FREE - Ends 6th Jan 2027</p>
-          <p className="text-[11px] sm:text-[12px] text-[#6b21a8] mt-2 leading-relaxed">Pay for 10 listings WITHIN 7 DAYS, get FREE 1: 5 Static Sliding Pictures for 2 Weeks + FREE 2: 60 Sec Video for 1 Month. If you exceed 7 days, it will NOT count. 5 Day Free Package still active.</p>
+          <p className="font-black text-[#4c1d95] text-[13px] sm:text-[15px] leading-snug">🎉 FREE LAUNCH OFFER: Your first 3 uploads are FREE!</p>
+          <p className="text-[11px] sm:text-[12px] text-[#6b21a8] mt-2 leading-relaxed">Each free property will stay on the site for 90 days from the day you publish it. Paid packages coming soon, upload now before the free offer ends.</p>
         </div>
         <h1 className="font-black text-[22px]">📦 Buy Package / Upload</h1>
         <p className="text-[12px] text-gray-500">Pay first. System verifies payment, then unlocks upload for that package only.</p>
         {!paid ? (
           <>
             {hasUsedFree ? (
-              <div className="mt-3 rounded-xl bg-gray-100 border border-gray-300 p-3 text-[12px] text-gray-600 font-bold text-center">✅ You already used your 5 Day Free once {freeExpiry ? `(Expired ${freeExpiry})` : ""} — FREE is once only. Choose a paid package below.</div>
+              <div className="mt-3 rounded-xl bg-gray-100 border border-gray-300 p-3 text-[12px] text-gray-600 font-bold text-center">✅ You have finished your 3 FREE uploads — Choose a paid package below.</div>
             ) : (
-              <div className="mt-3 rounded-xl bg-green-50 border border-green-300 p-3 text-[12px] text-green-800 font-bold text-center">🎁 Your 5 Day Free is still available — Once only, valid for 5 days after you use it.</div>
+              <div className="mt-3 rounded-xl bg-green-50 border border-green-300 p-3 text-[12px] text-green-800 font-bold text-center">🎁 Your FREE uploads are active — {freeUsedCount} of 3 FREE uploads used • {3 - freeUsedCount} remaining • Each stays 90 days</div>
             )}
             <p className="font-bold text-[13px] mt-4">Step 1: Select Package:</p>
             <div className="grid grid-cols-2 gap-2 mt-2">
@@ -289,7 +294,7 @@ export default function UploadPage() {
                   <span className="block font-black text-[13px] sm:text-[14px] text-purple-900 leading-none">{p.name}</span>
                   <span className="block font-extrabold text-[16px] sm:text-[18px] mt-1 text-purple-900 leading-none">{p.price === 0 ? "FREE" : `₦${p.price.toLocaleString()}`}</span>
                   <span className="block text-[11px] text-gray-600 mt-1.5 whitespace-pre-line leading-[1.3]">{p.desc}</span>
-                  <span className="block text-[11px] text-gray-500 mt-1 leading-none">{p.price > 0 && `Referral ₦${(p.price * 0.10).toLocaleString()} / ₦${(p.price * 0.05).toLocaleString()} / ₦${(p.price * 0.03).toLocaleString()}`}{p.price === 0 && `Once only • 5 days`}</span>
+                  <span className="block text-[11px] text-gray-500 mt-1 leading-none">{p.price > 0 && `Referral ₦${(p.price * 0.10).toLocaleString()} / ₦${(p.price * 0.05).toLocaleString()} / ₦${(p.price * 0.03).toLocaleString()}`}{p.price === 0 && `3 uploads • 90 days each`}</span>
                   <span className="block text-[11px] font-bold mt-1.5 leading-none text-[#7C3AED]">{selected.name === p.name ? "✓ Selected" : "Tap to select →"}</span>
                 </button>
               ))}
@@ -302,13 +307,14 @@ export default function UploadPage() {
             <input value={agentName} onChange={e => setAgentName(e.target.value)} placeholder="Your full name" className="w-full border-2 border-[#d8b4fe] rounded-xl p-3 mt-1 text-[13px] outline-none bg-white" />
             <label className="block text-[13px] font-bold mt-3">Your Phone</label>
             <input value={agentPhone} onChange={e => setAgentPhone(e.target.value)} placeholder="070..." className="w-full border-2 border-[#d8b4fe] rounded-xl p-3 mt-1 text-[13px] outline-none bg-white" />
-            <label className="block text-[13px] font-bold mt-3">Your Email (for Paystack receipt)</label>
-            <input value={agentEmail} onChange={e => setAgentEmail(e.target.value)} placeholder="you@email.com" className="w-full border-2 border-[#d8b4fe] rounded-xl p-3 mt-1 text-[13px] outline-none bg-white" />
+            <label className="block text-[13px] font-bold mt-3">Your Email (for Paystack receipt) 🔒</label>
+            <input value={agentEmail} readOnly placeholder="Login first to show your email" className="w-full border-2 border-gray-300 rounded-xl p-3 mt-1 text-[13px] outline-none bg-gray-100 text-gray-600 cursor-not-allowed" />
+            <p className="text-[11px] text-gray-500 mt-1">Locked to your login email. Paystack receipt will be sent to this email only.</p>
             <button onClick={handlePay} disabled={paying} className="w-full bg-green-600 text-white h-[48px] rounded-full font-black mt-5 disabled:opacity-50">{paying ? "Verifying Payment..." : selected.price === 0 ? "Confirm FREE Package → Unlock Upload" : `Pay ₦${selected.price.toLocaleString()} → Verify → Unlock Upload`}</button>
           </>
         ) : (
           <>
-            <div className="mt-4 rounded-xl bg-green-100 border border-green-300 p-3 text-[13px] font-bold text-green-800">✅ Payment Verified: {paidPackage?.name} — ₦{paidPackage?.price?.toLocaleString()} — Duration: {paidPackage?.duration} — Upload Unlocked{paidPackage?.name === "5 Day Free" && freeExpiry ? ` — Expires ${freeExpiry}` : ""}</div>
+            <div className="mt-4 rounded-xl bg-green-100 border border-green-300 p-3 text-[13px] font-bold text-green-800">✅ Payment Verified: {paidPackage?.name} — ₦{paidPackage?.price?.toLocaleString()} — Duration: {paidPackage?.duration} — Upload Unlocked{paidPackage?.name === "90 Days Free" ? ` • ${freeUsedCount} of 3 used` : ""}</div>
             <div className="mt-3 rounded-xl bg-[#f3e8ff] border border-purple-200 p-3 text-[13px] flex justify-between">
               <span><span className="font-bold">Package: </span>{paidPackage?.name}</span>
               <span><span className="font-bold">Amount: </span>{paidPackage?.price === 0 ? "FREE" : `₦${paidPackage?.price?.toLocaleString()}`}</span>
@@ -322,7 +328,6 @@ export default function UploadPage() {
             <label className="block text-[13px] font-bold mt-3">Description</label>
             <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Describe property..." className="w-full border-2 border-[#d8b4fe] rounded-xl p-3 mt-1 text-[13px] outline-none bg-white h-[80px]" />
 
-            {/* COVER PICTURE - YouTube Thumbnail */}
             <div className="mt-4 bg-yellow-50 border-2 border-yellow-300 rounded-xl p-3">
               <label className="block text-[13px] font-black">🖼️ Cover Picture — Thumbnail *</label>
               <p className="text-[11px] text-gray-600 mt-1">This is what clients see FIRST on Homepage feed, like YouTube thumbnail. Pick your best, clearest picture.</p>
@@ -333,7 +338,6 @@ export default function UploadPage() {
               {coverPreview && <img src={coverPreview} className="w-full h-[180px] object-cover rounded-xl mt-2 border" alt="Cover preview" />}
             </div>
 
-            {/* WHY DEAL WITH ME */}
             <div className="mt-4">
               <label className="block text-[13px] font-bold">
                 💜 Why should clients deal with you?

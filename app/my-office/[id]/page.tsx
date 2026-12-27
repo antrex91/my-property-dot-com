@@ -1,11 +1,12 @@
 'use client'
 import { useEffect, useState, useRef } from 'react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '../../lib/supabaseClient'
 
 export default function MyOfficePage() {
   const params = useParams()
+  const router = useRouter()
   const agentId = params.id as string
   const [loading, setLoading] = useState(true)
   const [agent, setAgent] = useState<any>(null)
@@ -17,15 +18,35 @@ export default function MyOfficePage() {
   const [sending, setSending] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [isOwner, setIsOwner] = useState(false)
+  const [currentUser, setCurrentUser] = useState<any>(null)
   const fileRef = useRef<any>(null)
 
   useEffect(() => {
     const checkOwner = async () => {
       const { data } = await supabase.auth.getUser()
+      setCurrentUser(data?.user || null)
       if (data?.user?.id === agentId) setIsOwner(true)
     }
     checkOwner()
+    const { data: listener } = supabase.auth.onAuthStateChange((_e, session) => {
+      setCurrentUser(session?.user || null)
+      setIsOwner(session?.user?.id === agentId)
+    })
+    return () => listener.subscription.unsubscribe()
   }, [agentId])
+
+  const goProtectedOwnerOnly = (path: string, label: string) => {
+    if (!currentUser) {
+      alert('Signup Now to continue 💜 Create your free office first.')
+      router.push(`/signup?next=${encodeURIComponent(path)}`)
+      return
+    }
+    if (!isOwner) {
+      alert(`Only the owner of this office can view ${label}. 💜`)
+      return
+    }
+    router.push(path)
+  }
 
   useEffect(() => {
     const load = async () => {
@@ -186,13 +207,15 @@ export default function MyOfficePage() {
           <p className="mt-3 leading-relaxed text-[15px]">{agent.whyDeal}</p>
         </div>
 
-        <Link href={`/chatprogress/${agentId}`} className="block text-center bg-black text-white h-[52px] leading-[52px] rounded-full font-black mt-4 shadow-lg">
+        {/* FIXED: This button is now PUBLIC - anyone can click, no login */}
+        <Link href={`/chatprogress/${agentId}`} className="block text-center w-full bg-black text-white h-[52px] leading-[52px] rounded-full font-black mt-4 shadow-lg">
           🤖 Check My AI Chat Progress →
         </Link>
 
-        <Link href="/agent-dashboard" className="block text-center bg-[#1e293b] text-white h-[52px] leading-[52px] rounded-full font-black mt-3 shadow-lg border-2 border-yellow-400">
+        {/* STILL PRIVATE: Dashboard stays locked - only owner can enter */}
+        <button onClick={() => goProtectedOwnerOnly('/agent-dashboard', 'Dashboard')} className="block text-center w-full bg-[#1e293b] text-white h-[52px] leading-[52px] rounded-full font-black mt-3 shadow-lg border-2 border-yellow-400">
           🔐 Agent Dashboard →
-        </Link>
+        </button>
         <p className="text-center text-[11px] text-gray-500 mt-1">Private — Only the owner of this office can login to see earnings & dashboard</p>
 
         <div className="bg-white rounded-[24px] p-5 mt-4 shadow-sm border-2 border-yellow-300">
